@@ -22,7 +22,7 @@ on:
 
 permissions:
   contents: write
-  issues: write  # the no-counts issue
+  issues: write  # the no-counts issue, and the failure issue
 
 concurrency:
   group: refresh
@@ -108,3 +108,13 @@ jobs:
             git commit --allow-empty -m "Keepalive: no commits in $age days"
             git push
           fi
+
+      - name: Open or comment on issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Refresh SBIR awards failed"
+          body="Run failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. A count mismatch with www.sbir.gov/awards, a row-count drop or a Hugging Face error stops the run before or during the upload; the dataset keeps its last commit."
+          num=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
+          if [ -n "$num" ]; then gh issue comment "$num" -R "$GITHUB_REPOSITORY" --body "$body"; else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi
