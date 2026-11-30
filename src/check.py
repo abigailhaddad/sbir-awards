@@ -22,6 +22,7 @@ import datetime as dt
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 
 import pandas as pd
@@ -32,10 +33,20 @@ import sbir
 NO_COUNTS_MSG = "SBIR.gov's awards page shows no counts; could not verify; not uploading."
 
 
-def fetch_page():
-    req = urllib.request.Request(sbir.AWARDS_PAGE, headers={"User-Agent": sbir.UA})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return r.read().decode("utf-8", "replace")
+def fetch_page(tries=4, wait=60):
+    """The awards page, retried on a server error or timeout (a 503 failed the Nov 30 rerun); other errors raise."""
+    import time
+    for i in range(tries):
+        req = urllib.request.Request(sbir.AWARDS_PAGE, headers={"User-Agent": sbir.UA})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.read().decode("utf-8", "replace")
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+            code = getattr(e, "code", None)
+            if i == tries - 1 or (code is not None and code < 500):
+                raise
+            print(f"awards page: {e}; retrying in {wait * (i + 1)}s")
+            time.sleep(wait * (i + 1))
 
 
 def set_output(verified, github_output):
