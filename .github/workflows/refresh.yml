@@ -51,7 +51,7 @@ jobs:
         run: python src/check.py
 
       - name: Report that SBIR.gov showed no counts
-        if: ${{ steps.check.outputs.verified == 'false' }}
+        if: ${{ hashFiles('out/no_counts_issue.md') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: "SBIR.gov's awards page shows no counts; refresh not uploading"
