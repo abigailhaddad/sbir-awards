@@ -191,3 +191,18 @@ def test_check_counts_differ_fails(tmp_path):
     assert "1 counts differ" in str(e.value)
     assert out.read_text() == "verified=false\n"
     assert not (tmp_path / "issue.md").exists()
+
+
+def test_counts_differ_but_file_unchanged_passes_with_an_issue(tmp_path):
+    # 2026-11-30: SBIR.gov's page showed 4 more awards than its Nov 1 bulk file; the run failed weekly with the file
+    # unchanged. Now: no upload, a warning and an issue file, exit 0. A changed file still fails (test above).
+    import check
+    html = _page("awards_page.html")
+    ours = _ours_matching(html)
+    ours["year"]["1983"] += 1
+    out, ahead = tmp_path / "gh_output", tmp_path / "ahead.md"
+    assert check.run(html, ours, "2026-11-30", checks_dir=tmp_path, issue_path=str(tmp_path / "issue.md"),
+                     github_output=str(out), file_unchanged=True, ahead_path=str(ahead),
+                     file_date="Sun, 01 Nov 2026 05:47:22 GMT") == "file_same"
+    assert out.read_text() == "verified=false\n"
+    assert "hasn't changed since the last upload" in ahead.read_text() and "1983" in ahead.read_text()

@@ -2,7 +2,8 @@ name: Refresh SBIR awards
 
 # Mondays 10:17 UTC: download SBIR.gov's two bulk award files (about 460 MB, two requests), rebuild the table,
 # compare its counts with the ones SBIR.gov shows on www.sbir.gov/awards (one request; the run stops there if
-# they differ), and upload to Hugging Face if SBIR.gov's file has changed since the last upload.
+# they differ and SBIR.gov's file has changed; if the file is the one already uploaded, the run stays green and
+# an issue says the site moved), and upload to Hugging Face if SBIR.gov's file has changed since the last upload.
 #
 # If the awards page shows no counts at all (as on 2026-11-16), there is nothing to compare against: the upload
 # and SQLite steps are skipped, the run stays green, and one open GitHub issue gets a comment for each such run.
@@ -63,6 +64,18 @@ jobs:
           else
             gh issue create --title "$TITLE" --body-file out/no_counts_issue.md
           fi
+
+      # Counts differ but SBIR.gov's file is the one already uploaded (check.py "file same"): the run stays green and
+      # one open issue says so; a new issue is opened only when none is open.
+      - name: Report that SBIR.gov's site counts differ from its unchanged file
+        if: ${{ hashFiles('out/site_ahead_issue.md') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "SBIR.gov's site counts differ from its unchanged bulk file"
+        run: |
+          printf '\nRun: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> out/site_ahead_issue.md
+          num=$(gh issue list --state open --limit 200 --json number,title --jq "[.[] | select(.title == env.TITLE)][0].number // empty")
+          if [ -z "$num" ]; then gh issue create --title "$TITLE" --body-file out/site_ahead_issue.md; else echo "issue #$num already open"; fi
 
       - name: Upload to Hugging Face
         if: ${{ steps.check.outputs.verified == 'true' }}
